@@ -1,0 +1,35 @@
+/* Глобальні лише кольори теми й базові стилі. Решта — у CSS-модулях. */
+:root {
+  color-scheme: light dark;
+
+  --color-background: #f7f9f9;
+  --color-text: #14201f;
+  --color-text-muted: #4d5f5d;
+  --color-accent: #0f766e;
+  --color-accent-hover: #115e59;
+  --color-on-accent: #ffffff;
+}
+
+@media (prefers-color-scheme: dark) {
+  :root {
+    --color-background: #101817;
+    --color-text: #edf5f4;
+    --color-text-muted: #a3b5b3;
+    --color-accent: #2dd4bf;
+    --color-accent-hover: #5eead4;
+    --color-on-accent: #0b1f1c;
+  }
+}
+
+*,
+*::before,
+*::after {
+  box-sizing: border-box;
+}
+
+body {
+  margin: 0;
+  background: var(--color-background);
+  color: var(--color-text);
+  font-family: system-ui, sans-serif;
+}

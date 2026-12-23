@@ -1,0 +1,2 @@
+# Prettier очікує LF, а Git на Windows може підставляти CRLF.
+* text=auto eol=lf
