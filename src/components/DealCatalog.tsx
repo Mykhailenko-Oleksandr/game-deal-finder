@@ -22,7 +22,13 @@ const SKELETON_COUNT = 8;
 const SEARCH_SKELETON_COUNT = 3;
 
 /** Каталог знижок або, якщо є query, результати пошуку великими картками. */
-export function DealCatalog({ query }: { query?: string }) {
+export function DealCatalog({
+  query,
+  onSelect,
+}: {
+  query?: string;
+  onSelect: (game: Game) => void;
+}) {
   const [state, setState] = useState<CatalogState>({ status: "loading" });
   const [attempt, setAttempt] = useState(0);
 
@@ -113,7 +119,12 @@ export function DealCatalog({ query }: { query?: string }) {
     <>
       <ul className={gridClass}>
         {state.games.map((game) => (
-          <DealCard key={game.id} game={game} isLarge={Boolean(query)} />
+          <DealCard
+            key={game.id}
+            game={game}
+            isLarge={Boolean(query)}
+            onOpen={() => onSelect(game)}
+          />
         ))}
       </ul>
       {state.nextCursor && (

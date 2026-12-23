@@ -1,6 +1,7 @@
 /* Картка займає 3 рядки сітки каталогу: обкладинка, назва, ціни.
    Завдяки subgrid ці частини стоять на одній лінії в усіх картках ряду. */
 .card {
+  position: relative;
   display: grid;
   grid-row: span 3;
   grid-template-rows: subgrid;
@@ -53,6 +54,57 @@
   color: var(--color-accent);
   font-size: 1.375rem;
   font-weight: 700;
+}
+
+.open {
+  padding: 0;
+  border: 0;
+  background: none;
+  color: inherit;
+  font: inherit;
+  text-align: start;
+  overflow-wrap: anywhere;
+  cursor: pointer;
+}
+
+.open::after {
+  position: absolute;
+  inset: 0;
+  content: "";
+}
+
+/* Рамку фокуса малює вся картка. */
+.open:focus-visible {
+  outline: none;
+}
+
+@media (hover: hover) {
+  .card:hover {
+    overflow: visible;
+    border-color: var(--color-accent);
+    border-radius: 0;
+    box-shadow: var(--pixel-frame);
+    translate: 0 -4px;
+  }
+
+  /* Картка піднялася, але курсор біля нижнього краю лишається на ній. */
+  .card:hover .open::after {
+    bottom: -8px;
+  }
+}
+
+/* Прозорий контур видно лише в режимі високого контрасту, де немає тіней. */
+.card:has(.open:focus-visible) {
+  border-color: var(--color-accent);
+  border-radius: 0;
+  outline: 4px solid transparent;
+  box-shadow: var(--pixel-frame-focus);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .card:hover {
+    translate: none;
+  }
 }
 
 /* Картка в результатах пошуку. Ширину задає сітка каталогу. */

@@ -1,4 +1,12 @@
-import { act, cleanup, render, screen, waitFor } from "@testing-library/react";
+import {
+  act,
+  cleanup,
+  fireEvent,
+  render,
+  screen,
+  waitFor,
+  within,
+} from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, expect, test, vi } from "vitest";
 import indexHtml from "../index.html?raw";
@@ -486,4 +494,241 @@ test("після помилки пошуку дає повторити", async (
   expect(
     await screen.findByRole("heading", { name: "Hades" }),
   ).toBeInTheDocument();
+});
+
+const emptyInfo = {
+  steamRatingPercent: "0",
+  steamRatingCount: "0",
+  metacriticScore: "0",
+  releaseDate: 0,
+  publisher: "N/A",
+};
+const fullInfo = {
+  steamRatingPercent: "92",
+  steamRatingCount: "546",
+  metacriticScore: "85",
+  releaseDate: 1303084800,
+  publisher: "Valve",
+};
+
+/** Каталог і пошук з однієї гри, яку продають два магазини. */
+function mockGame({
+  info = ok({ gameInfo: fullInfo }),
+  stores = ok([
+    { storeID: "1", storeName: "Steam" },
+    { storeID: "2", storeName: "GamersGate" },
+  ]),
+}: {
+  info?: (dealId: string) => Response;
+  stores?: () => Response | Promise<Response>;
+} = {}) {
+  const replies = { info, stores };
+  const requests: string[] = [];
+  const game = {
+    cheapestPriceEver: { price: "11.00" },
+    deals: [
+      { storeID: "2", dealID: "b%3D", price: "24.10", retailPrice: "24.10" },
+      { storeID: "1", dealID: "a%2B", price: "9.50", retailPrice: "19.00" },
+    ],
+  };
+  vi.stubGlobal("fetch", async (input: string) => {
+    requests.push(input);
+    const { pathname, searchParams } = new URL(input);
+    if (pathname.endsWith("/stores")) return replies.stores();
+    const dealId = searchParams.get("id");
+    if (dealId) return replies.info(dealId);
+    if (searchParams.has("ids")) {
+      return Response.json({ [waltz.gameID]: game });
+    }
+    if (searchParams.has("title")) {
+      return Response.json([{ ...waltz, external: waltz.title }]);
+    }
+    return Response.json([waltz]);
+  });
+  return { replies, requests };
+}
+
+async function openGame(user: ReturnType<typeof userEvent.setup>) {
+  await user.click(await screen.findByRole("button", { name: waltz.title }));
+  return screen.getByRole("dialog", { name: waltz.title });
+}
+
+test("картка відкриває вікно з даними про гру і згорнутими магазинами", async () => {
+  const user = userEvent.setup();
+  const { requests } = mockGame();
+  render(<App />);
+  const dialog = await openGame(user);
+
+  expect(await within(dialog).findByText("92% (відгуків: 546)")).toBeVisible();
+  expect(within(dialog).getByText("85/100")).toBeVisible();
+  expect(within(dialog).getByText(/18 квітня 2011/)).toBeVisible();
+  expect(within(dialog).getByText("Valve")).toBeVisible();
+  // API віддав 11.00, але поточна ціна вже нижча.
+  expect(
+    within(dialog).getByText("Найнижча ціна за весь час").parentElement,
+  ).toHaveTextContent("$9.50");
+
+  await within(dialog).findByRole("button", { name: /Steam/ });
+  const offers = within(dialog).getAllByRole("listitem");
+  expect(offers.map((offer) => offer.textContent)).toEqual([
+    "Steam$9.50",
+    "GamersGate$24.10",
+  ]);
+  // dealID уже закодований: вдруге кодувати не можна.
+  expect(requests.some((url) => url.endsWith("/deals?id=a%2B"))).toBe(true);
+});
+
+test("магазин розгортається з посиланням, а попередній згортається", async () => {
+  const user = userEvent.setup();
+  mockGame();
+  render(<App />);
+  const dialog = await openGame(user);
+  const steam = await within(dialog).findByRole("button", { name: /Steam/ });
+  const gamersGate = within(dialog).getByRole("button", { name: /GamersGate/ });
+
+  await user.click(steam);
+  expect(within(dialog).getByText("$19.00")).toBeVisible();
+  expect(within(dialog).getByText("50%")).toBeVisible();
+  const link = within(dialog).getByRole("link", { name: /Перейти: Steam/ });
+  expect(link).toHaveAttribute(
+    "href",
+    "https://www.cheapshark.com/redirect?dealID=a%2B",
+  );
+  expect(link).toHaveAttribute("target", "_blank");
+
+  // У другому магазині знижки немає.
+  await user.click(gamersGate);
+  expect(steam).toHaveAttribute("aria-expanded", "false");
+  expect(within(dialog).getAllByRole("link")).toHaveLength(1);
+  expect(within(dialog).queryByText("Знижка")).not.toBeInTheDocument();
+
+  await user.click(gamersGate);
+  expect(within(dialog).queryByRole("link")).not.toBeInTheDocument();
+});
+
+test("вікно з результатів пошуку закривають хрестик, Escape і клік по тлу", async () => {
+  const user = userEvent.setup();
+  const { requests } = mockGame();
+  render(<App />);
+  await user.type(searchField(), "waltz{Enter}");
+
+  const first = await openGame(user);
+  await within(first).findAllByRole("listitem");
+  await user.click(within(first).getByRole("button", { name: "Закрити" }));
+  expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
+
+  await openGame(user);
+  await user.keyboard("{Escape}");
+  expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
+
+  const dialog = await openGame(user);
+  await user.click(within(dialog).getByText("Де купити"));
+  expect(dialog).toBeInTheDocument();
+  // Виділення тексту: натиснули у вікні, відпустили зовні.
+  fireEvent.mouseDown(within(dialog).getByText("Де купити"));
+  fireEvent.click(dialog);
+  expect(dialog).toBeInTheDocument();
+  await user.click(dialog);
+  expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
+
+  // Назви магазинів потрібні лише раз.
+  expect(requests.filter((url) => url.endsWith("/stores"))).toHaveLength(1);
+});
+
+test.each([
+  emptyInfo,
+  {
+    steamRatingPercent: null,
+    steamRatingCount: null,
+    metacriticScore: null,
+    releaseDate: null,
+    publisher: null,
+  },
+])("ховає невідомі дані про гру", async (gameInfo) => {
+  const user = userEvent.setup();
+  mockGame({ info: ok({ gameInfo }) });
+  render(<App />);
+  const dialog = await openGame(user);
+  await within(dialog).findAllByRole("listitem");
+  await waitFor(() =>
+    expect(within(dialog).queryByRole("status")).not.toBeInTheDocument(),
+  );
+
+  expect(
+    within(dialog)
+      .getAllByRole("term")
+      .map((term) => term.textContent),
+  ).toEqual(["Найнижча ціна за весь час"]);
+  expect(dialog).not.toHaveTextContent(/undefined|null|NaN|N\/A/);
+});
+
+test("показує ціни й посилання, поки назви магазинів ще завантажуються", async () => {
+  const user = userEvent.setup();
+  let sendStores: (response: Response) => void = () => {};
+  mockGame({
+    stores: () =>
+      new Promise((resolve) => {
+        sendStores = resolve;
+      }),
+  });
+  render(<App />);
+  const dialog = await openGame(user);
+
+  await user.click(within(dialog).getByRole("button", { name: /Магазин 1/ }));
+  expect(within(dialog).getByRole("link")).toBeVisible();
+  expect(
+    within(dialog).getByText("Завантажуємо назви магазинів…"),
+  ).toBeVisible();
+
+  // Назва підставляється, а магазин лишається відкритим.
+  sendStores(Response.json([{ storeID: "1", storeName: "Steam" }]));
+  expect(
+    await within(dialog).findByRole("button", { name: /Steam/ }),
+  ).toHaveAttribute("aria-expanded", "true");
+});
+
+test("бере дані про гру з іншого магазину, якщо пропозиція застаріла", async () => {
+  const user = userEvent.setup();
+  mockGame({
+    info: (dealId) =>
+      dealId === "b="
+        ? Response.json({ gameInfo: fullInfo })
+        : Response.json([], { status: 404 }),
+  });
+  render(<App />);
+  const dialog = await openGame(user);
+
+  expect(await within(dialog).findByText("Valve")).toBeVisible();
+  expect(within(dialog).queryByRole("alert")).not.toBeInTheDocument();
+});
+
+test("повідомляє, що не завантажилося, і дає повторити", async () => {
+  const user = userEvent.setup();
+  const { replies } = mockGame({ info: fail, stores: fail });
+  render(<App />);
+  const dialog = await openGame(user);
+
+  await waitFor(() =>
+    expect(within(dialog).getAllByRole("alert")).toHaveLength(2),
+  );
+  expect(dialog).toHaveTextContent("Не вдалося завантажити дані про гру.");
+  expect(dialog).toHaveTextContent("Не вдалося завантажити назви магазинів.");
+  // Без назв магазини все одно можна розгорнути.
+  await user.click(within(dialog).getByRole("button", { name: /Магазин 1/ }));
+  expect(within(dialog).getByRole("link")).toBeVisible();
+  fireEvent.error(dialog.querySelector("img")!);
+  expect(within(dialog).getByText("Немає обкладинки")).toBeVisible();
+
+  replies.info = ok({ gameInfo: fullInfo });
+  replies.stores = ok([{ storeID: "1", storeName: "Steam" }]);
+  for (const button of within(dialog).getAllByRole("button", {
+    name: "Спробувати ще раз",
+  })) {
+    await user.click(button);
+  }
+  expect(await within(dialog).findByText("Valve")).toBeVisible();
+  expect(
+    await within(dialog).findByRole("button", { name: /Steam/ }),
+  ).toBeVisible();
+  expect(within(dialog).queryByRole("alert")).not.toBeInTheDocument();
 });

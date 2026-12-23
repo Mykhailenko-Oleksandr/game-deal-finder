@@ -17,13 +17,53 @@ interface ApiDeal {
 }
 
 interface ApiGame {
-  deals: { price: string }[];
+  cheapestPriceEver?: { price: string } | null;
+  deals: ApiOffer[];
+}
+
+interface ApiOffer {
+  storeID: string;
+  dealID: string;
+  price: string;
+  retailPrice: string;
+}
+
+/** Невідомі значення приходять як null, "0", 0 або "N/A". */
+interface ApiGameInfo {
+  steamRatingPercent: string | null;
+  steamRatingCount: string | null;
+  metacriticScore: string | null;
+  releaseDate: number | null;
+  publisher: string | null;
+}
+
+interface ApiStore {
+  storeID: string;
+  storeName: string;
 }
 
 interface ApiFoundGame {
   gameID: string;
   external: string;
   thumb: string;
+}
+
+/** Пропозиція одного магазину. */
+export interface Offer {
+  /** Уже закодований для URL: повторне кодування ламає посилання. */
+  dealId: string;
+  storeId: string;
+  price: number;
+  /** null, якщо ціна без знижки невідома. */
+  retailPrice: number | null;
+}
+
+/** Дані про гру. null — значення невідоме. */
+export interface GameDetails {
+  steamRating: { percent: number; count: number } | null;
+  metacriticScore: number | null;
+  releaseDate: Date | null;
+  publisher: string | null;
 }
 
 export interface Game {
@@ -34,6 +74,10 @@ export interface Game {
   cheapestPrice: number;
   /** Середня поточна ціна по всіх магазинах, зі знижками включно. */
   averagePrice: number;
+  /** Найнижча ціна за весь час, не вища за поточну. */
+  lowestPriceEver: number;
+  /** Від найдешевшої. Завжди є хоча б одна. */
+  offers: Offer[];
 }
 
 /** Місце, з якого треба брати наступну партію. */
@@ -59,12 +103,25 @@ const FIRST_CURSOR: Cursor = {
   batchSize: BATCH_SIZE,
 };
 
+class ApiError extends Error {
+  readonly status: number;
+
+  constructor(status: number) {
+    super(`CheapShark відповів статусом ${status}`);
+    this.status = status;
+  }
+}
+
 async function request(path: string, signal?: AbortSignal): Promise<Response> {
   const response = await fetch(`${API_URL}${path}`, { signal });
-  if (!response.ok) {
-    throw new Error(`CheapShark відповів статусом ${response.status}`);
-  }
+  if (!response.ok) throw new ApiError(response.status);
   return response;
+}
+
+/** Додатне число або null, якщо значення невідоме. */
+function toPositive(value: string | number | null | undefined): number | null {
+  const number = Number(value);
+  return number > 0 ? number : null;
 }
 
 async function fetchGames(
@@ -79,17 +136,30 @@ async function fetchGames(
   const games = (await response.json()) as Record<string, ApiGame | undefined>;
 
   return deals.flatMap((deal) => {
-    const prices = (games[deal.gameID]?.deals ?? []).map((offer) =>
-      Number(offer.price),
-    );
-    if (prices.length === 0) return [];
+    const game = games[deal.gameID];
+    const offers = (game?.deals ?? [])
+      .map((offer) => ({
+        dealId: offer.dealID,
+        storeId: offer.storeID,
+        price: Number(offer.price),
+        retailPrice: toPositive(offer.retailPrice),
+      }))
+      .sort((a, b) => a.price - b.price);
+    if (offers.length === 0) return [];
+    const cheapestPrice = offers[0].price;
+    const everPrice = game?.cheapestPriceEver?.price;
     return {
       id: deal.gameID,
       title: deal.title,
       imageUrl: deal.thumb,
-      cheapestPrice: Math.min(...prices),
+      cheapestPrice,
       averagePrice:
-        prices.reduce((sum, price) => sum + price, 0) / prices.length,
+        offers.reduce((sum, offer) => sum + offer.price, 0) / offers.length,
+      // API оновлює найнижчу ціну із запізненням, тому порівнюємо з поточною.
+      lowestPriceEver: everPrice
+        ? Math.min(cheapestPrice, Number(everPrice))
+        : cheapestPrice,
+      offers,
     };
   });
 }
@@ -163,6 +233,50 @@ export async function fetchSuggestions(
 ): Promise<string[]> {
   const found = await searchGames(title, limit, signal);
   return [...new Set(found.map((game) => game.title))];
+}
+
+/**
+ * Рейтинги, дата виходу й видавець. Їх віддає лише запит однієї пропозиції.
+ * Каталог міг застаріти: якщо пропозиції вже немає, беремо наступну.
+ */
+export async function fetchGameDetails(
+  [offer, ...rest]: Offer[],
+  signal?: AbortSignal,
+): Promise<GameDetails> {
+  let response: Response;
+  try {
+    response = await request(`/deals?id=${offer.dealId}`, signal);
+  } catch (error) {
+    const isGone = error instanceof ApiError && error.status === 404;
+    if (isGone && rest.length > 0) return fetchGameDetails(rest, signal);
+    throw error;
+  }
+  const { gameInfo } = (await response.json()) as { gameInfo: ApiGameInfo };
+  const percent = toPositive(gameInfo.steamRatingPercent);
+  const count = toPositive(gameInfo.steamRatingCount);
+  const releaseSeconds = toPositive(gameInfo.releaseDate);
+  const publisher = gameInfo.publisher?.trim();
+  return {
+    // 0 % — справжній рейтинг, якщо відгуки є.
+    steamRating: count ? { percent: percent ?? 0, count } : null,
+    metacriticScore: toPositive(gameInfo.metacriticScore),
+    releaseDate: releaseSeconds ? new Date(releaseSeconds * 1000) : null,
+    publisher: publisher && publisher !== "N/A" ? publisher : null,
+  };
+}
+
+/** Назви магазинів за їхнім номером. */
+export async function fetchStoreNames(
+  signal?: AbortSignal,
+): Promise<ReadonlyMap<string, string>> {
+  const response = await request("/stores", signal);
+  const stores = (await response.json()) as ApiStore[];
+  return new Map(stores.map((store) => [store.storeID, store.storeName]));
+}
+
+/** Адреса, з якої CheapShark переводить на сторінку гри в магазині. */
+export function getOfferUrl(offer: Offer): string {
+  return `https://www.cheapshark.com/redirect?dealID=${offer.dealId}`;
 }
 
 /** Перша партія результатів пошуку. Наступні дає fetchNextBatch. */

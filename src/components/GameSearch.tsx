@@ -8,16 +8,13 @@ import {
 } from "react";
 import { fetchSuggestions } from "../api/cheapshark.ts";
 import styles from "./GameSearch.module.css";
+import { PixelCross } from "./PixelCross.tsx";
 
 const MIN_LENGTH = 2;
 const MAX_SUGGESTIONS = 8;
 /** Пауза після останньої літери, щоб не слати запит на кожну з них. */
 const DELAY_MS = 300;
 const CLEAR_LABEL = "Очистити й показати весь каталог";
-/** Хрестик 5×5 з пікселів, як літери логотипа. */
-const CROSS_PATH = [0, 1, 2, 3, 4]
-  .map((i) => `M${i} ${i}h1v1h-1zM${4 - i} ${i}h1v1h-1z`)
-  .join("");
 
 interface GameSearchProps {
   /** Запит, результати якого зараз на сторінці. Порожній — видно каталог. */
@@ -150,13 +147,7 @@ export function GameSearch({ query, onSearch }: GameSearchProps) {
               aria-label={CLEAR_LABEL}
               onClick={reset}
             >
-              <svg
-                viewBox="0 0 5 5"
-                shapeRendering="crispEdges"
-                aria-hidden="true"
-              >
-                <path d={CROSS_PATH} fill="currentColor" />
-              </svg>
+              <PixelCross />
             </button>
           )}
           {titles.length > 0 && (

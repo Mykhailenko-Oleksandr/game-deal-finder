@@ -10,6 +10,17 @@
   --color-accent: light-dark(#0f766e, #2dd4bf);
   --color-accent-hover: light-dark(#115e59, #5eead4);
   --color-on-accent: light-dark(#ffffff, #0b1f1c);
+
+  /* Рамка з пікселів по 4px. Кути порожні, тому краї йдуть сходинками. */
+  --pixel-frame:
+    0 -4px var(--color-accent), 4px 0 var(--color-accent),
+    0 4px var(--color-accent), -4px 0 var(--color-accent);
+  /* Другий ряд пікселів відрізняє фокус від ховера. */
+  --pixel-frame-focus:
+    var(--pixel-frame), 0 -8px var(--color-text), 4px -4px var(--color-text),
+    8px 0 var(--color-text), 4px 4px var(--color-text), 0 8px var(--color-text),
+    -4px 4px var(--color-text), -8px 0 var(--color-text),
+    -4px -4px var(--color-text);
 }
 
 /* Вибрана тема. Без атрибута діє системна. */
@@ -30,6 +41,11 @@
 /* Місце під смугу прокрутки є завжди, щоб сторінка не стрибала вбік. */
 html {
   scrollbar-gutter: stable;
+}
+
+/* Під відкритим вікном сторінка не прокручується. */
+html:has(dialog[open]) {
+  overflow: hidden;
 }
 
 body {
