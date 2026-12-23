@@ -1,6 +1,6 @@
-# Game Deal Finder
+# Checkpoint
 
-Застосунок для пошуку вигідних цін на ігри. Поки що тут лише демо-сторінка.
+Каталог знижок на ігри з різних магазинів. Дані надає [CheapShark API](https://apidocs.cheapshark.com/).
 
 Стек: React, React Compiler, TypeScript, Vite, CSS-модулі.
 

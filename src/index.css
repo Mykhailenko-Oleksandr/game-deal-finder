@@ -3,6 +3,8 @@
   color-scheme: light dark;
 
   --color-background: #f7f9f9;
+  --color-surface: #ffffff;
+  --color-border: #d5dfde;
   --color-text: #14201f;
   --color-text-muted: #4d5f5d;
   --color-accent: #0f766e;
@@ -13,6 +15,8 @@
 @media (prefers-color-scheme: dark) {
   :root {
     --color-background: #101817;
+    --color-surface: #182321;
+    --color-border: #2b3a38;
     --color-text: #edf5f4;
     --color-text-muted: #a3b5b3;
     --color-accent: #2dd4bf;

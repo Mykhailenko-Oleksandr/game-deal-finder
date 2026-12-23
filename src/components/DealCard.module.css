@@ -1,0 +1,56 @@
+/* Картка займає 3 рядки сітки каталогу: обкладинка, назва, ціни.
+   Завдяки subgrid ці частини стоять на одній лінії в усіх картках ряду. */
+.card {
+  display: grid;
+  grid-row: span 3;
+  grid-template-rows: subgrid;
+  grid-template-columns: minmax(0, 1fr);
+  row-gap: 0.75rem;
+  overflow: hidden;
+  border: 1px solid var(--color-border);
+  border-radius: 0.75rem;
+  background: var(--color-surface);
+}
+
+/* Пропорції обкладинок Steam: 231×87. Вертикальні обкладинки інших магазинів
+   свідомо обрізаємо, щоб картинка заповнювала всю ширину картки. */
+.image {
+  display: block;
+  width: 100%;
+  aspect-ratio: 231 / 87;
+  object-fit: cover;
+  background: var(--color-border);
+}
+
+.title {
+  margin: 0;
+  padding: 0 1rem;
+  font-size: 1.0625rem;
+  line-height: 1.3;
+  overflow-wrap: anywhere;
+}
+
+.prices {
+  margin: 0;
+  padding: 0 1rem 1rem;
+  font-variant-numeric: tabular-nums;
+}
+
+.row {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 0.5rem;
+  color: var(--color-text-muted);
+  font-size: 0.9375rem;
+}
+
+.row dd {
+  margin: 0;
+}
+
+.row .cheapestPrice {
+  color: var(--color-accent);
+  font-size: 1.375rem;
+  font-weight: 700;
+}

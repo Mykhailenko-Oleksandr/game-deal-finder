@@ -1,0 +1,30 @@
+/* 55 пікселів логотипа по 8px: на повній ширині краї лишаються чіткими. */
+.logo {
+  display: block;
+  width: min(100%, 440px);
+  height: auto;
+  margin: 0 auto;
+}
+
+.accent {
+  fill: var(--color-accent);
+}
+
+/* Прапорець розгортається від флагштока піксель за пікселем. */
+.flag {
+  transform-box: fill-box;
+  transform-origin: left center;
+  animation: unfurl 0.6s steps(6) 0.3s backwards;
+}
+
+@keyframes unfurl {
+  from {
+    transform: scaleX(0);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .flag {
+    animation: none;
+  }
+}
