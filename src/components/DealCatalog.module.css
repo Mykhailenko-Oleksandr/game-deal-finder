@@ -7,6 +7,45 @@
   list-style: none;
 }
 
+/* Результати пошуку: 1, 2 або 3 картки в ряд. Кожна картка займає 2 колонки
+   сітки, тому неповний останній ряд можна зсунути на пів картки до центру. */
+.results {
+  composes: grid;
+  grid-template-columns: minmax(0, 1fr);
+}
+
+@media (min-width: 40rem) and (max-width: 63.99rem) {
+  .results {
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+  }
+
+  .results > * {
+    grid-column: span 2;
+  }
+
+  .results > :last-child:nth-child(2n + 1) {
+    grid-column: 2 / span 2;
+  }
+}
+
+@media (min-width: 64rem) {
+  .results {
+    grid-template-columns: repeat(6, minmax(0, 1fr));
+  }
+
+  .results > * {
+    grid-column: span 2;
+  }
+
+  .results > :last-child:nth-child(3n + 1) {
+    grid-column: 3 / span 2;
+  }
+
+  .results > :nth-last-child(2):nth-child(3n + 1) {
+    grid-column: 2 / span 2;
+  }
+}
+
 .skeleton {
   height: 15rem;
   border-radius: 0.75rem;

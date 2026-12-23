@@ -54,3 +54,26 @@
   font-size: 1.375rem;
   font-weight: 700;
 }
+
+/* Картка в результатах пошуку. Ширину задає сітка каталогу. */
+.largeCard {
+  composes: card;
+  row-gap: 1rem;
+}
+
+.largeCard .title {
+  padding: 0 1.25rem;
+  font-size: 1.375rem;
+}
+
+.largeCard .prices {
+  padding: 0 1.25rem 1.25rem;
+}
+
+.largeCard .row {
+  font-size: 1.0625rem;
+}
+
+.largeCard .cheapestPrice {
+  font-size: 1.75rem;
+}

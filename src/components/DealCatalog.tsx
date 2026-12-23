@@ -1,5 +1,10 @@
 import { useEffect, useState } from "react";
-import { fetchNextBatch, type Cursor, type Game } from "../api/cheapshark.ts";
+import {
+  fetchNextBatch,
+  fetchSearchBatch,
+  type Cursor,
+  type Game,
+} from "../api/cheapshark.ts";
 import { DealCard } from "./DealCard.tsx";
 import styles from "./DealCatalog.module.css";
 
@@ -14,14 +19,19 @@ interface ReadyState {
 type CatalogState = { status: "loading" } | { status: "error" } | ReadyState;
 
 const SKELETON_COUNT = 8;
+const SEARCH_SKELETON_COUNT = 3;
 
-export function DealCatalog() {
+/** Каталог знижок або, якщо є query, результати пошуку великими картками. */
+export function DealCatalog({ query }: { query?: string }) {
   const [state, setState] = useState<CatalogState>({ status: "loading" });
   const [attempt, setAttempt] = useState(0);
 
   useEffect(() => {
     const controller = new AbortController();
-    fetchNextBatch(undefined, controller.signal).then(
+    const firstBatch = query
+      ? fetchSearchBatch(query, controller.signal)
+      : fetchNextBatch(undefined, controller.signal);
+    firstBatch.then(
       (batch) => {
         if (!controller.signal.aborted) {
           setState({ status: "ready", more: "idle", ...batch });
@@ -32,7 +42,9 @@ export function DealCatalog() {
       },
     );
     return () => controller.abort();
-  }, [attempt]);
+  }, [attempt, query]);
+
+  const gridClass = query ? styles.results : styles.grid;
 
   function retry() {
     setState({ status: "loading" });
@@ -56,11 +68,17 @@ export function DealCatalog() {
 
   if (state.status === "loading") {
     return (
-      <div role="status" aria-label="Завантажуємо знижки">
-        <div className={styles.grid} aria-hidden="true">
-          {Array.from({ length: SKELETON_COUNT }, (_, index) => (
-            <div key={index} className={styles.skeleton} />
-          ))}
+      <div
+        role="status"
+        aria-label={query ? "Шукаємо ігри" : "Завантажуємо знижки"}
+      >
+        <div className={gridClass} aria-hidden="true">
+          {Array.from(
+            { length: query ? SEARCH_SKELETON_COUNT : SKELETON_COUNT },
+            (_, index) => (
+              <div key={index} className={styles.skeleton} />
+            ),
+          )}
         </div>
       </div>
     );
@@ -69,7 +87,11 @@ export function DealCatalog() {
   if (state.status === "error") {
     return (
       <div className={styles.message} role="alert">
-        <p>Не вдалося завантажити знижки.</p>
+        <p>
+          {query
+            ? "Не вдалося виконати пошук."
+            : "Не вдалося завантажити знижки."}
+        </p>
         <button type="button" className={styles.button} onClick={retry}>
           Спробувати ще раз
         </button>
@@ -78,14 +100,20 @@ export function DealCatalog() {
   }
 
   if (state.games.length === 0 && !state.nextCursor) {
-    return <p className={styles.message}>Знижок поки немає.</p>;
+    return (
+      <p className={styles.message} role="status">
+        {query
+          ? `За запитом «${query}» нічого не знайдено.`
+          : "Знижок поки немає."}
+      </p>
+    );
   }
 
   return (
     <>
-      <ul className={styles.grid}>
+      <ul className={gridClass}>
         {state.games.map((game) => (
-          <DealCard key={game.id} game={game} />
+          <DealCard key={game.id} game={game} isLarge={Boolean(query)} />
         ))}
       </ul>
       {state.nextCursor && (

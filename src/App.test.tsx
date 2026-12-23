@@ -1,4 +1,4 @@
-import { render, screen } from "@testing-library/react";
+import { render, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, expect, test, vi } from "vitest";
 import { App } from "./App.tsx";
@@ -159,7 +159,9 @@ test("кнопка довантажує такі самі партії і зни
   await user.click(screen.getByRole("button", { name: "Показати ще" }));
   await screen.findByRole("heading", { name: "Гра 59" });
   expect(screen.getAllByRole("listitem")).toHaveLength(60);
-  expect(screen.queryByRole("button")).not.toBeInTheDocument();
+  expect(
+    screen.queryByRole("button", { name: "Показати ще" }),
+  ).not.toBeInTheDocument();
 });
 
 test("добирає партію з наступної сторінки, якщо на першій мало ігор", async () => {
@@ -211,4 +213,179 @@ test("лишає кнопку, якщо перша партія без цін, �
   hasPrices = true;
   await user.click(button);
   expect(await screen.findAllByRole("listitem")).toHaveLength(6);
+});
+
+/** Каталог з однієї гри й пошук, що віддає задані назви. */
+function mockSearch(search: (title: string) => string[] | Response) {
+  const searches: URLSearchParams[] = [];
+  vi.stubGlobal("fetch", async (input: string) => {
+    const params = new URL(input).searchParams;
+    const title = params.get("title");
+    if (title !== null) {
+      searches.push(params);
+      const found = search(title);
+      if (found instanceof Response) return found;
+      return Response.json(
+        found.map((external, index) => ({
+          gameID: String(index),
+          external,
+          thumb: waltz.thumb,
+        })),
+      );
+    }
+    const ids = params.get("ids");
+    return Response.json(
+      ids
+        ? Object.fromEntries(ids.split(",").map((id) => [id, waltzOffers]))
+        : [waltz],
+    );
+  });
+  return searches;
+}
+
+function searchField() {
+  return screen.getByRole("combobox", { name: "Назва гри" });
+}
+
+test("підказка лише заповнює поле, а кнопка показує всі збіги", async () => {
+  const user = userEvent.setup();
+  const searches = mockSearch(() => ["Portal 2", "Portal 2 - The Final Hours"]);
+  render(<App />);
+  await screen.findByRole("heading", { name: "Waltz and Jam" });
+
+  await user.type(searchField(), "port");
+  await user.click(await screen.findByRole("option", { name: "Portal 2" }));
+
+  expect(searchField()).toHaveValue("Portal 2");
+  expect(screen.queryByRole("option")).not.toBeInTheDocument();
+  expect(
+    screen.getByRole("heading", { name: "Waltz and Jam" }),
+  ).toBeInTheDocument();
+  // Один запит на все введене слово, а не на кожну літеру.
+  expect(searches.map((params) => params.get("title"))).toEqual(["port"]);
+
+  await user.click(screen.getByRole("button", { name: "Пошук" }));
+
+  expect(await screen.findAllByRole("listitem")).toHaveLength(2);
+  expect(
+    screen.queryByRole("heading", { name: "Waltz and Jam" }),
+  ).not.toBeInTheDocument();
+  expect(searches.at(-1)?.get("title")).toBe("Portal 2");
+});
+
+test("підказку можна вибрати з клавіатури", async () => {
+  const user = userEvent.setup();
+  mockSearch(() => ["Hades", "Hades II"]);
+  render(<App />);
+
+  await user.type(searchField(), "had");
+  await screen.findAllByRole("option");
+  await user.keyboard("{ArrowDown}{ArrowDown}");
+  expect(screen.getByRole("option", { name: "Hades II" })).toHaveAttribute(
+    "aria-selected",
+    "true",
+  );
+  await user.keyboard("{Enter}");
+  expect(searchField()).toHaveValue("Hades II");
+  expect(
+    await screen.findByRole("heading", { name: "Waltz and Jam" }),
+  ).toBeInTheDocument();
+
+  await user.keyboard("{Enter}");
+  expect(
+    await screen.findByRole("heading", { name: "Hades II" }),
+  ).toBeInTheDocument();
+});
+
+test("повідомляє, що нічого не знайдено, а хрестик повертає каталог", async () => {
+  const user = userEvent.setup();
+  const clearName = "Очистити й показати весь каталог";
+  mockSearch(() => []);
+  render(<App />);
+  await screen.findByRole("heading", { name: "Waltz and Jam" });
+  expect(
+    screen.queryByRole("button", { name: clearName }),
+  ).not.toBeInTheDocument();
+
+  await user.type(searchField(), "zzz{Enter}");
+  expect(
+    await screen.findByText("За запитом «zzz» нічого не знайдено."),
+  ).toBeInTheDocument();
+  expect(screen.queryByRole("listitem")).not.toBeInTheDocument();
+
+  await user.click(screen.getByRole("button", { name: clearName }));
+  expect(
+    screen.getByRole("heading", { name: "Waltz and Jam" }),
+  ).toBeInTheDocument();
+  expect(searchField()).toHaveValue("");
+  expect(searchField()).toHaveFocus();
+});
+
+test("показує результати пошуку партіями по 9", async () => {
+  const user = userEvent.setup();
+  mockSearch(() => Array.from({ length: 11 }, (_, index) => `Гра ${index}`));
+  render(<App />);
+
+  await user.type(searchField(), "гра{Enter}");
+  await screen.findByRole("heading", { name: "Гра 8" });
+  expect(screen.getAllByRole("listitem")).toHaveLength(9);
+
+  await user.click(screen.getByRole("button", { name: "Показати ще" }));
+  await screen.findByRole("heading", { name: "Гра 10" });
+  expect(screen.getAllByRole("listitem")).toHaveLength(11);
+  expect(
+    screen.queryByRole("button", { name: "Показати ще" }),
+  ).not.toBeInTheDocument();
+});
+
+test("після помилки кнопка «Пошук» повторює той самий запит", async () => {
+  const user = userEvent.setup();
+  let isBroken = true;
+  mockSearch(() => (isBroken ? fail() : ["Hades"]));
+  render(<App />);
+
+  await user.type(searchField(), "hades{Enter}");
+  await screen.findByRole("alert");
+
+  isBroken = false;
+  await user.click(screen.getByRole("button", { name: "Пошук" }));
+  expect(
+    await screen.findByRole("heading", { name: "Hades" }),
+  ).toBeInTheDocument();
+});
+
+test("нові підказки не скидають вибрану стрілками назву", async () => {
+  const user = userEvent.setup();
+  mockSearch((title) =>
+    title === "port" ? ["Portal", "Portal 2"] : ["Portal 2", "Portal"],
+  );
+  render(<App />);
+
+  await user.type(searchField(), "port");
+  await screen.findAllByRole("option");
+  await user.keyboard("a{ArrowDown}");
+  await waitFor(() =>
+    expect(screen.getAllByRole("option")[0]).toHaveTextContent("Portal 2"),
+  );
+  await user.keyboard("{Enter}");
+
+  expect(searchField()).toHaveValue("Portal");
+});
+
+test("після помилки пошуку дає повторити", async () => {
+  const user = userEvent.setup();
+  let isBroken = true;
+  mockSearch(() => (isBroken ? fail() : ["Hades"]));
+  render(<App />);
+
+  await user.type(searchField(), "hades{Enter}");
+  expect(await screen.findByRole("alert")).toHaveTextContent(
+    "Не вдалося виконати пошук.",
+  );
+
+  isBroken = false;
+  await user.click(screen.getByRole("button", { name: "Спробувати ще раз" }));
+  expect(
+    await screen.findByRole("heading", { name: "Hades" }),
+  ).toBeInTheDocument();
 });

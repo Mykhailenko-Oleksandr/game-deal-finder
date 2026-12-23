@@ -6,9 +6,15 @@ function formatPrice(price: number) {
 }
 
 /** Елемент списку: його рядки вирівнює сітка каталогу. */
-export function DealCard({ game }: { game: Game }) {
+export function DealCard({
+  game,
+  isLarge = false,
+}: {
+  game: Game;
+  isLarge?: boolean;
+}) {
   return (
-    <li className={styles.card}>
+    <li className={isLarge ? styles.largeCard : styles.card}>
       <img className={styles.image} src={game.imageUrl} alt="" loading="lazy" />
       <h2 className={styles.title}>{game.title}</h2>
       <dl className={styles.prices}>
