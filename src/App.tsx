@@ -3,6 +3,7 @@ import styles from "./App.module.css";
 import { DealCatalog } from "./components/DealCatalog.tsx";
 import { GameSearch } from "./components/GameSearch.tsx";
 import { Logo } from "./components/Logo.tsx";
+import { ThemeToggle } from "./components/ThemeToggle.tsx";
 
 export function App() {
   // Номер змінює кожен пошук, тому той самий запит можна повторити.
@@ -11,6 +12,7 @@ export function App() {
   return (
     <div className={styles.page}>
       <header className={styles.header}>
+        <ThemeToggle />
         <h1 className={styles.title}>
           <Logo />
         </h1>

@@ -1,6 +1,7 @@
-import { render, screen, waitFor } from "@testing-library/react";
+import { act, cleanup, render, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, expect, test, vi } from "vitest";
+import indexHtml from "../index.html?raw";
 import { App } from "./App.tsx";
 
 const waltz = {
@@ -38,6 +39,9 @@ function mockApi({
 
 afterEach(() => {
   vi.unstubAllGlobals();
+  vi.restoreAllMocks();
+  localStorage.clear();
+  delete document.documentElement.dataset.theme;
 });
 
 test("показує назву сервісу і стан завантаження", () => {
@@ -370,6 +374,100 @@ test("нові підказки не скидають вибрану стріл�
   await user.keyboard("{Enter}");
 
   expect(searchField()).toHaveValue("Portal");
+});
+
+const TO_DARK = "Увімкнути темну тему";
+const TO_LIGHT = "Увімкнути світлу тему";
+
+function themeButton(name: string) {
+  return screen.getByRole("button", { name });
+}
+
+/** Відкриває сторінку як браузер: спершу скрипт з index.html, потім React. */
+function openPage() {
+  cleanup();
+  delete document.documentElement.dataset.theme;
+  const script = /<script>([\s\S]*?)<\/script>/.exec(indexHtml)![1];
+  new Function(script)();
+  mockApi({ deals: ok([]) });
+  render(<App />);
+}
+
+test("перемикає тему в обидва боки і зберігає її після перезавантаження", async () => {
+  const user = userEvent.setup();
+  const root = document.documentElement;
+  openPage();
+  expect(root).not.toHaveAttribute("data-theme");
+
+  await user.click(themeButton(TO_DARK));
+  expect(root).toHaveAttribute("data-theme", "dark");
+  openPage();
+  expect(root).toHaveAttribute("data-theme", "dark");
+
+  await user.click(themeButton(TO_LIGHT));
+  expect(root).toHaveAttribute("data-theme", "light");
+  openPage();
+  expect(root).toHaveAttribute("data-theme", "light");
+  expect(themeButton(TO_DARK)).toBeInTheDocument();
+});
+
+test("без вибору бере тему із системи, а вибір її перекриває", async () => {
+  const user = userEvent.setup();
+  const matchMedia = window.matchMedia;
+  vi.stubGlobal("matchMedia", (media: string) =>
+    Object.assign(matchMedia(media), { matches: true }),
+  );
+  openPage();
+
+  await user.click(themeButton(TO_LIGHT));
+  openPage();
+  expect(themeButton(TO_DARK)).toBeInTheDocument();
+});
+
+test("не чіпає тему іншого проєкту на тій самій адресі", async () => {
+  const user = userEvent.setup();
+  localStorage.setItem("theme", "dark");
+  openPage();
+  expect(document.documentElement).not.toHaveAttribute("data-theme");
+
+  await user.click(themeButton(TO_DARK));
+  await user.click(themeButton(TO_LIGHT));
+  expect(localStorage.getItem("theme")).toBe("dark");
+});
+
+test("підхоплює тему, яку змінили або стерли в іншій вкладці", () => {
+  const root = document.documentElement;
+  const changeInOtherTab = (key: string | null, newValue: string | null) =>
+    act(() => {
+      window.dispatchEvent(new StorageEvent("storage", { key, newValue }));
+    });
+  openPage();
+
+  changeInOtherTab("checkpoint-theme", "dark");
+  expect(root).toHaveAttribute("data-theme", "dark");
+  expect(themeButton(TO_LIGHT)).toBeInTheDocument();
+
+  changeInOtherTab("theme", "light");
+  expect(root).toHaveAttribute("data-theme", "dark");
+
+  // Так браузер повідомляє про повне очищення сховища.
+  changeInOtherTab(null, null);
+  expect(root).not.toHaveAttribute("data-theme");
+  expect(themeButton(TO_DARK)).toBeInTheDocument();
+});
+
+test("перемикає тему, навіть якщо сховище недоступне", async () => {
+  const user = userEvent.setup();
+  const deny = () => {
+    throw new DOMException("denied", "SecurityError");
+  };
+  vi.spyOn(Storage.prototype, "getItem").mockImplementation(deny);
+  vi.spyOn(Storage.prototype, "setItem").mockImplementation(deny);
+  openPage();
+
+  await user.click(themeButton(TO_DARK));
+  expect(document.documentElement).toHaveAttribute("data-theme", "dark");
+  expect(themeButton(TO_LIGHT)).toBeInTheDocument();
 });
 
 test("після помилки пошуку дає повторити", async () => {

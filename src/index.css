@@ -2,27 +2,23 @@
 :root {
   color-scheme: light dark;
 
-  --color-background: #f7f9f9;
-  --color-surface: #ffffff;
-  --color-border: #d5dfde;
-  --color-text: #14201f;
-  --color-text-muted: #4d5f5d;
-  --color-accent: #0f766e;
-  --color-accent-hover: #115e59;
-  --color-on-accent: #ffffff;
+  --color-background: light-dark(#f7f9f9, #101817);
+  --color-surface: light-dark(#ffffff, #182321);
+  --color-border: light-dark(#d5dfde, #2b3a38);
+  --color-text: light-dark(#14201f, #edf5f4);
+  --color-text-muted: light-dark(#4d5f5d, #a3b5b3);
+  --color-accent: light-dark(#0f766e, #2dd4bf);
+  --color-accent-hover: light-dark(#115e59, #5eead4);
+  --color-on-accent: light-dark(#ffffff, #0b1f1c);
 }
 
-@media (prefers-color-scheme: dark) {
-  :root {
-    --color-background: #101817;
-    --color-surface: #182321;
-    --color-border: #2b3a38;
-    --color-text: #edf5f4;
-    --color-text-muted: #a3b5b3;
-    --color-accent: #2dd4bf;
-    --color-accent-hover: #5eead4;
-    --color-on-accent: #0b1f1c;
-  }
+/* Вибрана тема. Без атрибута діє системна. */
+:root[data-theme="light"] {
+  color-scheme: light;
+}
+
+:root[data-theme="dark"] {
+  color-scheme: dark;
 }
 
 *,

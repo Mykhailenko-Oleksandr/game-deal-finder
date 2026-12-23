@@ -10,6 +10,13 @@
   text-align: center;
 }
 
+/* На вузькому екрані логотип на всю ширину, тому кнопка теми стоїть над ним. */
+@media (max-width: 40rem) {
+  .header {
+    padding-top: 2.5rem;
+  }
+}
+
 .title {
   margin: 0;
 }
