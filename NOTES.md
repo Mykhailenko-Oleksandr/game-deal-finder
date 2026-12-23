@@ -1,5 +1,7 @@
 # Notes
 
+Сайт: https://mykhailenko-oleksandr.github.io/game-deal-finder/
+
 ## Feature 1
 
 ### Prompt

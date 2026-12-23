@@ -11,7 +11,7 @@ npm install
 npm run dev
 ```
 
-Відкрий адресу, яку покаже термінал (зазвичай http://localhost:5173).
+Відкрий адресу, яку покаже термінал (зазвичай http://localhost:5173/game-deal-finder/).
 
 ## Команди
 
